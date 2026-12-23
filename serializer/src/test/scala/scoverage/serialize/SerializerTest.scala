@@ -277,4 +277,112 @@ class SerializerTest extends FunSuite {
     val coverage = Serializer.deserialize(input, sourceRoot)
     assertEquals(statements, coverage.statements.toList)
   }
+
+  private val specialStatement = Statement(
+    Location(
+      "org.scoverage.back\\slash",
+      "new\nline",
+      "org.scoverage.back\\slash.new\nline",
+      ClassType.Object,
+      "\r\n",
+      new File(sourceRoot, "mypath").getCanonicalPath()
+    ),
+    14,
+    100,
+    200,
+    4,
+    "{\n  \"a\\nb\";\n  |c\fd\n}",
+    "org.scoverage.Shared.\r\n",
+    "Select",
+    false,
+    1
+  )
+
+  // what is written for `specialStatement` after the header
+  private val specialLines = List(
+    "14",
+    "mypath",
+    "org.scoverage.back\\\\slash",
+    "new\\nline",
+    "Object",
+    "org.scoverage.back\\\\slash.new\\nline",
+    "\\r\\n",
+    "100",
+    "200",
+    "4",
+    "org.scoverage.Shared.\\r\\n",
+    "Select",
+    "false",
+    "1",
+    "false",
+    "{\\n  \"a\\\\nb\";\\n  |c\\fd\\n}",
+    "\f"
+  )
+
+  private val headerLine =
+    s"# Coverage data, format version: ${Constants.CoverageDataFormatVersion}"
+
+  test("coverage should escape characters that would break a line") {
+    val coverage = Coverage()
+    coverage.add(specialStatement)
+    val writer = new StringWriter()
+    Serializer.serialize(coverage, writer, sourceRoot)
+    val lines =
+      writer.toString.split("\r?\n").toList.dropWhile(_.startsWith("#"))
+    assertEquals(lines, specialLines)
+  }
+
+  test("coverage should unescape characters that would break a line") {
+    val coverage = Serializer.deserialize(
+      (headerLine :: specialLines).iterator,
+      sourceRoot
+    )
+    assertEquals(coverage.statements.toList, List(specialStatement))
+  }
+
+  test("coverage should be deserializable without escaped characters") {
+    val input = List(
+      headerLine,
+      "14",
+      "src\\main\\runtime\\Foo.scala",
+      "org.scoverage",
+      "\\/",
+      "Class",
+      "org.scoverage.\\/",
+      "\\",
+      "100",
+      "200",
+      "4",
+      "org.scoverage.\\/.\\",
+      "Block",
+      "false",
+      "1",
+      "false",
+      "{",
+      "  this.\\(1)",
+      "}",
+      "\f"
+    )
+    val coverage = Serializer.deserialize(input.iterator, sourceRoot)
+    val expected = Statement(
+      Location(
+        "org.scoverage",
+        "\\/",
+        "org.scoverage.\\/",
+        ClassType.Class,
+        "\\",
+        new File(sourceRoot, "src\\main\\runtime\\Foo.scala").getCanonicalPath()
+      ),
+      14,
+      100,
+      200,
+      4,
+      "{\n  this.\\(1)\n}",
+      "org.scoverage.\\/.\\",
+      "Block",
+      false,
+      1
+    )
+    assertEquals(coverage.statements.toList, List(expected))
+  }
 }

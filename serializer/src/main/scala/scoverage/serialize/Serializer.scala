@@ -88,20 +88,20 @@ object Serializer {
     def writeStatement(stmt: Statement, writer: Writer): Unit = {
       writer.write(s"""${stmt.id}
                       |${getRelativePath(stmt.location.sourcePath)}
-                      |${stmt.location.packageName}
-                      |${stmt.location.className}
+                      |${escape(stmt.location.packageName)}
+                      |${escape(stmt.location.className)}
                       |${stmt.location.classType}
-                      |${stmt.location.fullClassName}
-                      |${stmt.location.method}
+                      |${escape(stmt.location.fullClassName)}
+                      |${escape(stmt.location.method)}
                       |${stmt.start}
                       |${stmt.end}
                       |${stmt.line}
-                      |${stmt.symbolName}
+                      |${escape(stmt.symbolName)}
                       |${stmt.treeName}
                       |${stmt.branch}
                       |${stmt.count}
                       |${stmt.ignored}
-                      |${stmt.desc}
+                      |${escape(stmt.desc)}
                       |\f
                       |""".stripMargin)
     }
@@ -129,11 +129,11 @@ object Serializer {
     def toStatement(lines: Iterator[String]): Statement = {
       val id: Int = lines.next().toInt
       val sourcePath = lines.next()
-      val packageName = lines.next()
-      val className = lines.next()
+      val packageName = unescape(lines.next())
+      val className = unescape(lines.next())
       val classType = lines.next()
-      val fullClassName = lines.next()
-      val method = lines.next()
+      val fullClassName = unescape(lines.next())
+      val method = unescape(lines.next())
       val loc = Location(
         packageName,
         className,
@@ -145,12 +145,12 @@ object Serializer {
       val start: Int = lines.next().toInt
       val end: Int = lines.next().toInt
       val lineNo: Int = lines.next().toInt
-      val symbolName: String = lines.next()
+      val symbolName: String = unescape(lines.next())
       val treeName: String = lines.next()
       val branch: Boolean = lines.next().toBoolean
       val count: Int = lines.next().toInt
       val ignored: Boolean = lines.next().toBoolean
-      val desc = lines.toList.mkString("\n")
+      val desc = unescape(lines.toList.mkString("\n"))
       Statement(
         loc,
         id,
@@ -183,6 +183,43 @@ object Serializer {
         coverage.add(statement)
     }
     coverage
+  }
+
+  // Names and descriptions have to stay on one line, so the characters that
+  // would break the line are escaped. The Scala 3 compiler uses the same escapes.
+  // The source path is left alone, since a Windows path like src\main\reporter
+  // that was written by an older version must not be unescaped.
+  private def escape(str: String): String = {
+    val builder = new StringBuilder(str.length)
+    str.foreach {
+      case '\\' => builder.append("\\\\")
+      case '\n' => builder.append("\\n")
+      case '\r' => builder.append("\\r")
+      case '\f' => builder.append("\\f")
+      case c    => builder.append(c)
+    }
+    builder.toString
+  }
+
+  // Reverts `escape`. Older versions didn't escape anything, so a backslash that
+  // doesn't start a known escape is kept, e.g. in a symbol named \/
+  private def unescape(str: String): String = {
+    val builder = new StringBuilder(str.length)
+    val chars = str.iterator
+    while (chars.hasNext) {
+      chars.next() match {
+        case '\\' if chars.hasNext =>
+          chars.next() match {
+            case '\\' => builder.append('\\')
+            case 'n'  => builder.append('\n')
+            case 'r'  => builder.append('\r')
+            case 'f'  => builder.append('\f')
+            case c    => builder.append('\\').append(c)
+          }
+        case c => builder.append(c)
+      }
+    }
+    builder.toString
   }
 
   def clean(dataDir: File): Unit =
