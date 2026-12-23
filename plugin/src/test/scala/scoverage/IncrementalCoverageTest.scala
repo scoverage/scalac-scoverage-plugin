@@ -98,4 +98,29 @@ class IncrementalCoverageTest extends FunSuite {
       )
     }
   }
+
+  test("should support line breaks in symbol names") {
+    val basePath = ScoverageCompiler.tempBasePath()
+
+    val compilation1 = Compilation(
+      basePath,
+      """object First {
+        |  val `\r\n` = "1"
+        |  def test(): String = `\r\n`
+        |}""".stripMargin
+    )
+
+    assert(
+      compilation1.coverage.statements
+        .exists(_.symbolName.endsWith("First.\r\n"))
+    )
+
+    // reads the coverage of the first compilation again
+    val compilation2 =
+      Compilation(basePath, """object Second { def test(): Int = 42 }""")
+
+    val classNames =
+      compilation2.coverage.statements.map(_.location.className).toSet
+    assertEquals(classNames, Set("First", "Second"))
+  }
 }
