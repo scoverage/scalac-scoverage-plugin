@@ -14,6 +14,7 @@ import scoverage.domain.ClassType
 import scoverage.domain.Constants
 import scoverage.domain.Coverage
 import scoverage.domain.Location
+import scoverage.domain.SourcePath
 import scoverage.domain.Statement
 
 object Serializer {
@@ -55,7 +56,7 @@ object Serializer {
       // root ever shows its, we'll shut that down real quick here... just not
       // sure what to do in that situation yet.
       val relPath =
-        base.relativize(new File(filePath).getCanonicalFile().toPath())
+        base.relativize(SourcePath(new File(filePath)).toPath())
       relPath.toString
     }
 
@@ -121,9 +122,9 @@ object Serializer {
   def deserialize(lines: Iterator[String], sourceRoot: File): Coverage = {
     // To integrate it smoothly with rest of the report writers,
     // it is necessary to again convert [sourcePath] into a
-    // canonical one.
+    // canonical one. A link to the file itself is not resolved.
     def getAbsolutePath(filePath: String): String = {
-      new File(sourceRoot, filePath).getCanonicalPath()
+      SourcePath(new File(sourceRoot, filePath)).getPath()
     }
 
     def toStatement(lines: Iterator[String]): Statement = {
