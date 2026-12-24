@@ -1,10 +1,16 @@
 package scoverage
 
+import scala.reflect.io.AbstractFile
 import scala.tools.nsc.Global
 
 import scoverage.domain.ClassType
+import scoverage.domain.SourcePath
 
 object Location {
+
+  /** Virtual files, such as `<console>`, keep their path as it is. */
+  def sourceFilePath(file: AbstractFile): String =
+    Option(file.file).fold(file.path)(SourcePath(_).getPath)
 
   def fromGlobal(global: Global): global.Tree => Option[domain.Location] = {
     tree =>
@@ -40,7 +46,7 @@ object Location {
       }
 
       def sourcePath(symbol: global.Symbol): String = {
-        Option(symbol.sourceFile).map(_.canonicalPath).getOrElse("<none>")
+        Option(symbol.sourceFile).map(sourceFilePath).getOrElse("<none>")
       }
 
       Option(tree.symbol) map { symbol =>
