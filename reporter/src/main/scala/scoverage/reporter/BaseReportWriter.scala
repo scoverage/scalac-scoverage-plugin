@@ -3,7 +3,7 @@ package scoverage.reporter
 import java.io.File
 import java.nio.file.Path
 
-import scoverage.domain.SourcePath
+import scoverage.serialize.Serializer
 
 class BaseReportWriter(
     sourceDirectories: Seq[File],
@@ -23,8 +23,8 @@ class BaseReportWriter(
     val file = new File(src)
     // A link to the file itself is not resolved, because its target can be
     // outside of all source directories and have an unrelated name (#847).
-    relativize(SourcePath(file))
-      .orElse(relativize(file.getCanonicalFile))
+    relativize(Serializer.sourcePath(file))
+      .orElse(relativize(file.getCanonicalFile.toPath))
       .getOrElse {
         val fmtSourcePaths: String = sourceRoots.mkString("'", "', '", "'")
         throw new RuntimeException(
@@ -33,8 +33,7 @@ class BaseReportWriter(
       }
   }
 
-  private def relativize(file: File): Option[String] = {
-    val path = file.toPath
+  private def relativize(path: Path): Option[String] = {
     sourceRoots
       .find(root => path.startsWith(root))
       .map(_.relativize(path).toString)

@@ -4,13 +4,13 @@ import scala.reflect.io.AbstractFile
 import scala.tools.nsc.Global
 
 import scoverage.domain.ClassType
-import scoverage.domain.SourcePath
+import scoverage.serialize.Serializer
 
 object Location {
 
   /** Virtual files, such as `<console>`, keep their path as it is. */
   def sourceFilePath(file: AbstractFile): String =
-    Option(file.file).fold(file.path)(SourcePath(_).getPath)
+    Option(file.file).fold(file.path)(Serializer.sourcePath(_).toString)
 
   def fromGlobal(global: Global): global.Tree => Option[domain.Location] = {
     tree =>
