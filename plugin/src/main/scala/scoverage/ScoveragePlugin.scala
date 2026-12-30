@@ -176,6 +176,8 @@ class ScoverageInstrumentationComponent(
 
     import global._
 
+    compiledFiles += Location.sourceFilePath(unit.source.file)
+    // Data written by older versions has the resolved path of a linked file
     compiledFiles += unit.source.file.absolute.canonicalPath
 
     // contains the location of the last node

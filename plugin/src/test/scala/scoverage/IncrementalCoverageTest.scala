@@ -1,5 +1,8 @@
 package scoverage
 
+import java.nio.file.Files
+import java.nio.file.Path
+
 import munit.FunSuite
 
 class IncrementalCoverageTest extends FunSuite {
@@ -122,5 +125,72 @@ class IncrementalCoverageTest extends FunSuite {
     val classNames =
       compilation2.coverage.statements.map(_.location.className).toSet
     assertEquals(classNames, Set("First", "Second"))
+  }
+
+  private class LinkedSource {
+    val basePath = ScoverageCompiler.tempBasePath().getCanonicalFile
+    Files.createDirectories(basePath.toPath)
+    val coverageFile = serialize.Serializer.coverageFile(basePath)
+    val link = basePath.toPath.resolve("Person.scala")
+    private val cache =
+      Files.createTempDirectory("scoverage-cache").toRealPath()
+
+    def target(name: String): Path = cache.resolve(name)
+
+    def compile(name: String, code: String) = {
+      reporter.IOUtils.writeToFile(target(name).toFile, code, None)
+      Files.deleteIfExists(link)
+      Files.createSymbolicLink(link, target(name))
+
+      val compiler = ScoverageCompiler(basePath = basePath)
+      compiler.compileSourceFiles(link.toFile)
+      compiler.assertNoErrors()
+
+      serialize.Serializer.deserialize(coverageFile, basePath)
+    }
+  }
+
+  test(
+    "should replace coverage of a symlinked source when the link target changes"
+  ) {
+    val source = new LinkedSource
+    source.compile("sha256-1", "object First { def test(): Int = 42 }")
+    val coverage =
+      source.compile("sha256-2", "object Second { def test(): Int = 43 }")
+
+    assertEquals(
+      coverage.files.map(_.source).toSet,
+      Set(source.link.toString)
+    )
+    assertEquals(
+      coverage.statements.map(_.location.className).toSet,
+      Set("Second")
+    )
+  }
+
+  test(
+    "should replace coverage of a symlinked source written with its resolved path"
+  ) {
+    val source = new LinkedSource
+    source.compile("sha256-1", "object First { def test(): Int = 42 }")
+    // On Windows, Java resolves links only from version 24
+    assume(
+      source.link.toFile.getCanonicalFile == source.target("sha256-1").toFile
+    )
+
+    // Older versions resolved the link before they wrote the path
+    val resolved =
+      source.basePath.toPath.relativize(source.target("sha256-1")).toString
+    val lines = Files.readAllLines(source.coverageFile.toPath)
+    lines.replaceAll(line => if (line == "Person.scala") resolved else line)
+    Files.write(source.coverageFile.toPath, lines)
+
+    val coverage =
+      source.compile("sha256-1", "object First { def test(): Int = 42 }")
+
+    assertEquals(
+      coverage.files.map(_.source).toSet,
+      Set(source.link.toString)
+    )
   }
 }

@@ -2,6 +2,7 @@ package scoverage.serialize
 
 import java.io.File
 import java.io.StringWriter
+import java.nio.file.Files
 
 import munit.FunSuite
 import scoverage.domain.ClassType
@@ -384,5 +385,42 @@ class SerializerTest extends FunSuite {
       1
     )
     assertEquals(coverage.statements.toList, List(expected))
+  }
+
+  test("a link to a source file should not be resolved") {
+    val root = Files.createTempDirectory("scoverage-root").toRealPath()
+    val target = Files.createTempFile("scoverage-cache", "sha256")
+    val link = Files.createSymbolicLink(root.resolve("Person.scala"), target)
+
+    val coverage = Coverage()
+    coverage.add(
+      Statement(
+        Location(
+          "org.scoverage",
+          "test",
+          "org.scoverage.test",
+          ClassType.Trait,
+          "mymethod",
+          link.toString
+        ),
+        14,
+        100,
+        200,
+        4,
+        "def test : String",
+        "test",
+        "DefDef",
+        true,
+        1
+      )
+    )
+
+    val writer = new StringWriter()
+    Serializer.serialize(coverage, writer, root.toFile)
+    val lines = writer.toString.split(System.lineSeparator()).toList
+    assert(lines.contains("Person.scala"), lines)
+
+    val result = Serializer.deserialize(lines.iterator, root.toFile)
+    assertEquals(result.statements.map(_.source).toList, List(link.toString))
   }
 }

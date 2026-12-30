@@ -6,6 +6,8 @@ import java.io.FileFilter
 import java.io.FileOutputStream
 import java.io.OutputStreamWriter
 import java.io.Writer
+import java.nio.file.Files
+import java.nio.file.Path
 
 import scala.io.Codec
 import scala.io.Source
@@ -17,6 +19,16 @@ import scoverage.domain.Location
 import scoverage.domain.Statement
 
 object Serializer {
+
+  // Keep the name of a linked source, even if its target is in a cache (#847).
+  private[scoverage] def sourcePath(file: File): Path = {
+    val absolute = file.getAbsoluteFile
+    if (Files.isSymbolicLink(absolute.toPath))
+      Option(absolute.getParentFile).fold(absolute.toPath) { parent =>
+        parent.getCanonicalFile.toPath.resolve(absolute.getName)
+      }
+    else absolute.getCanonicalFile.toPath
+  }
 
   def coverageFile(dataDir: File): File = coverageFile(dataDir.getAbsolutePath)
   def coverageFile(dataDir: String): File =
@@ -55,7 +67,7 @@ object Serializer {
       // root ever shows its, we'll shut that down real quick here... just not
       // sure what to do in that situation yet.
       val relPath =
-        base.relativize(new File(filePath).getCanonicalFile().toPath())
+        base.relativize(sourcePath(new File(filePath)))
       relPath.toString
     }
 
@@ -121,9 +133,9 @@ object Serializer {
   def deserialize(lines: Iterator[String], sourceRoot: File): Coverage = {
     // To integrate it smoothly with rest of the report writers,
     // it is necessary to again convert [sourcePath] into a
-    // canonical one.
+    // canonical one. A link to the file itself is not resolved.
     def getAbsolutePath(filePath: String): String = {
-      new File(sourceRoot, filePath).getCanonicalPath()
+      sourcePath(new File(sourceRoot, filePath)).toString
     }
 
     def toStatement(lines: Iterator[String]): Statement = {
